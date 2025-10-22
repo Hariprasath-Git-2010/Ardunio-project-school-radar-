@@ -1,0 +1,44 @@
+#include <Servo.h>
+
+Servo radarServo;  // Pin 9
+Servo gunServo;    // Pin 6
+Servo aimServo;    // Pin 5
+
+const int trigPin = 11;
+const int echoPin = 12;
+
+void setup() {
+  Serial.begin(115200);
+  radarServo.attach(9);
+  gunServo.attach(6);
+  aimServo.attach(5);
+  pinMode(trigPin, OUTPUT);
+  pinMode(echoPin, INPUT);
+}
+
+long getDistance() {
+  digitalWrite(trigPin, LOW); delayMicroseconds(2);
+  digitalWrite(trigPin, HIGH); delayMicroseconds(10);
+  digitalWrite(trigPin, LOW);
+  long duration = pulseIn(echoPin, HIGH, 30000);
+  return duration > 0 ? duration * 0.034 / 2 : 999;
+}
+
+void loop() {
+  for (int angle = 0; angle <= 180; angle += 5) {
+    radarServo.write(angle);
+    delay(50);
+    long distance = getDistance();
+
+    Serial.print(angle); Serial.print(","); Serial.println(distance);
+
+    if (distance >= 20 && distance <= 32) {
+      aimServo.write(angle);  // Aim at target
+      delay(300);
+      gunServo.write(90);     // Fire once
+      delay(300);
+      gunServo.write(0);      // Reset
+      break;                  // Exit sweep after firing
+    }
+  }
+}
