@@ -1,0 +1,113 @@
+import pygame
+import math
+import serial
+
+# Serial setup (COM7, 115200 baud)
+try:
+    ser = serial.Serial('COM7', 115200, timeout=1)
+except:
+    print("⚠️ Could not open COM7. Check your port.")
+    exit()
+
+# Pygame setup
+pygame.init()
+WIDTH, HEIGHT = 1200, 700
+screen = pygame.display.set_mode((WIDTH, HEIGHT))
+pygame.display.set_caption("Nerf Blower Radar")
+font_small = pygame.font.SysFont("Arial", 25)
+font_large = pygame.font.SysFont("Arial", 40)
+clock = pygame.time.Clock()
+
+center_x = WIDTH // 2
+center_y = HEIGHT - int(HEIGHT * 0.074)
+
+angle = 0
+distance = 0
+
+def draw_blur():
+    blur_surface = pygame.Surface((WIDTH, HEIGHT))
+    blur_surface.set_alpha(10)
+    blur_surface.fill((0, 0, 0))
+    screen.blit(blur_surface, (0, 0))
+
+def draw_radar_grid():
+    for r_factor in [0.0625, 0.27, 0.479, 0.687]:
+        r = WIDTH - WIDTH * r_factor
+        radius = r / 2
+        pygame.draw.arc(screen, (98, 245, 31), 
+                        (center_x - radius, center_y - radius, r, r), 
+                        math.pi, 2 * math.pi, 2)
+
+    for a in [0, 30, 60, 90, 120, 150]:
+        rad = math.radians(a)
+        x = center_x + WIDTH // 2 * math.cos(rad)
+        y = center_y - WIDTH // 2 * math.sin(rad)
+        pygame.draw.line(screen, (98, 245, 31), (center_x, center_y), (x, y), 2)
+
+def draw_sweep_line(a):
+    rad = math.radians(a)
+    x = center_x + (HEIGHT - HEIGHT * 0.12) * math.cos(rad)
+    y = center_y - (HEIGHT - HEIGHT * 0.12) * math.sin(rad)
+    pygame.draw.line(screen, (30, 250, 60), (center_x, center_y), (x, y), 6)
+
+def draw_target(a, d):
+    if d < 40:
+        rad = math.radians(a)
+        pix_dist = d * ((HEIGHT - HEIGHT * 0.1666) * 0.025)
+        x1 = center_x + pix_dist * math.cos(rad)
+        y1 = center_y - pix_dist * math.sin(rad)
+        x2 = center_x + (WIDTH - WIDTH * 0.505) * math.cos(rad)
+        y2 = center_y - (WIDTH - WIDTH * 0.505) * math.sin(rad)
+        pygame.draw.line(screen, (255, 10, 10), (x1, y1), (x2, y2), 6)
+
+def draw_text(a, d):
+    pygame.draw.rect(screen, (0, 0, 0), (0, HEIGHT - HEIGHT * 0.0648, WIDTH, HEIGHT))
+    screen.blit(font_small.render("10cm", True, (98, 245, 31)), (WIDTH - WIDTH * 0.3854, HEIGHT - HEIGHT * 0.0833))
+    screen.blit(font_small.render("20cm", True, (98, 245, 31)), (WIDTH - WIDTH * 0.281, HEIGHT - HEIGHT * 0.0833))
+    screen.blit(font_small.render("30cm", True, (98, 245, 31)), (WIDTH - WIDTH * 0.177, HEIGHT - HEIGHT * 0.0833))
+    screen.blit(font_small.render("40cm", True, (98, 245, 31)), (WIDTH - WIDTH * 0.0729, HEIGHT - HEIGHT * 0.0833))
+
+    screen.blit(font_large.render("Nerf Blower Radar", True, (98, 245, 31)), (WIDTH - WIDTH * 0.875, HEIGHT - HEIGHT * 0.0277))
+    screen.blit(font_large.render(f"Angle: {int(a)}°", True, (98, 245, 31)), (WIDTH - WIDTH * 0.48, HEIGHT - HEIGHT * 0.0277))
+    screen.blit(font_large.render("Distance:", True, (98, 245, 31)), (WIDTH - WIDTH * 0.26, HEIGHT - HEIGHT * 0.0277))
+    if d < 40:
+        screen.blit(font_large.render(f"{int(d)} cm", True, (98, 245, 31)), (WIDTH - WIDTH * 0.225, HEIGHT - HEIGHT * 0.0277))
+
+def draw_angle_labels():
+    angles = [30, 60, 90, 120, 150]
+    offsets = [-60, -30, 0, 30, 60]
+    for a, r in zip(angles, offsets):
+        rad = math.radians(a)
+        x = center_x + WIDTH // 2 * math.cos(rad)
+        y = center_y - WIDTH // 2 * math.sin(rad)
+        label = font_small.render(f"{a}°", True, (98, 245, 60))
+        label = pygame.transform.rotate(label, r)
+        screen.blit(label, (x - 20, y - 20))
+
+# Main loop
+running = True
+while running:
+    draw_blur()
+    draw_radar_grid()
+    draw_sweep_line(angle)
+    draw_target(angle, distance)
+    draw_text(angle, distance)
+    draw_angle_labels()
+
+    for event in pygame.event.get():
+        if event.type == pygame.QUIT:
+            running = False
+
+    try:
+        line = ser.readline().decode().strip()
+        if line and ',' in line:
+            angle_str, dist_str = line.split(',')
+            angle = float(angle_str)
+            distance = float(dist_str.replace('.', ''))
+    except:
+        pass
+
+    pygame.display.flip()
+    clock.tick(60)
+
+pygame.quit()
